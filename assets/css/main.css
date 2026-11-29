@@ -2966,6 +2966,50 @@ body:has(.admin-modal-backdrop) {
 }
 
 /* Knowledge management */
+.knowledge-bulk-toolbar {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 14px;
+  border: 1px solid #dfe5e2;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 12px 14px;
+}
+
+.knowledge-bulk-select,
+.knowledge-article-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #43504b;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.knowledge-bulk-select input,
+.knowledge-article-select input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #176b57;
+}
+
+.knowledge-bulk-count {
+  margin-right: auto;
+  color: #87928e;
+  font-size: 12px;
+}
+
+.knowledge-article-select {
+  justify-content: center;
+}
+
+.knowledge-article-select-spacer {
+  display: block;
+  width: 16px;
+}
+
 .knowledge-category-list article,
 .knowledge-admin-articles article {
   display: grid;
@@ -3031,7 +3075,7 @@ body:has(.admin-modal-backdrop) {
 }
 
 .knowledge-admin-articles article {
-  grid-template-columns: 82px minmax(0, 1fr) auto;
+  grid-template-columns: 26px 82px minmax(0, 1fr) auto;
 }
 
 .knowledge-admin-articles .plan-admin-actions {
@@ -5220,5 +5264,27 @@ body:has(.admin-modal-backdrop) {
 
   .food-order-admin-time {
     grid-column: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .knowledge-bulk-toolbar {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .knowledge-bulk-count {
+    margin-right: 0;
+    flex: 1 1 100%;
+    order: 3;
+  }
+
+  .knowledge-admin-articles article {
+    grid-template-columns: 26px 70px minmax(0, 1fr);
+  }
+
+  .knowledge-admin-articles .plan-admin-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
   }
 }

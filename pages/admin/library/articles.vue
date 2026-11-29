@@ -45,7 +45,7 @@ const emptyForm = {
 
 const articles = ref<Article[]>([])
 const categories = ref<Category[]>([])
-const selectedArticleIds = ref<string[]>([])
+const selectedArticleIds = ref(new Set<string>())
 const form = reactive({ ...emptyForm })
 const editingId = ref<string | null>(null)
 const isLoading = ref(true)
@@ -56,7 +56,9 @@ const isHistoryOpen = ref(false)
 const isHistoryLoading = ref(false)
 const isHistoryDetailLoading = ref(false)
 const isRestoring = ref(false)
-const isBulkUnpublishing = ref(false)
+type BulkAction = 'unpublish' | 'delete'
+const busyAction = ref<BulkAction | null>(null)
+const bulkResult = ref('')
 const errorMessage = ref('')
 const historyErrorMessage = ref('')
 const historyArticle = ref<Article | null>(null)
@@ -67,10 +69,15 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const contentInput = ref<HTMLTextAreaElement | null>(null)
 const confirmDialog = useAdminConfirm()
 
-const publishedArticles = computed(() => articles.value.filter(article => article.status === 'published'))
-const publishedCount = computed(() => publishedArticles.value.length)
-const selectedPublishedCount = computed(() => publishedArticles.value.filter(article => selectedArticleIds.value.includes(article.id)).length)
-const allPublishedSelected = computed(() => publishedArticles.value.length > 0 && selectedPublishedCount.value === publishedArticles.value.length)
+const publishedCount = computed(() => articles.value.filter(article => article.status === 'published').length)
+const selectedArticles = computed(() => articles.value.filter(article => selectedArticleIds.value.has(article.id)))
+const selectedPublished = computed(() => selectedArticles.value.filter(article => article.status === 'published'))
+const allSelected = computed({
+  get: () => articles.value.length > 0 && selectedArticles.value.length === articles.value.length,
+  set: (checked: boolean) => {
+    selectedArticleIds.value = new Set(checked ? articles.value.map(article => article.id) : [])
+  }
+})
 
 const historyActionLabel = (changeType: ArticleRevisionSummary['change_type']) => ({
   edit: '编辑前',
@@ -109,7 +116,7 @@ const loadData = async () => {
     ])
     articles.value = articleData
     categories.value = categoryData
-    selectedArticleIds.value = selectedArticleIds.value.filter(id => articleData.some(article => article.id === id && article.status === 'published'))
+    selectedArticleIds.value = new Set(articleData.filter(article => selectedArticleIds.value.has(article.id)).map(article => article.id))
   } catch {
     errorMessage.value = '知识文章读取失败。'
   } finally {
@@ -253,53 +260,51 @@ const deleteArticle = async (article: Article) => {
   })
 }
 
-const toggleArticleSelection = (id: string, selected: boolean) => {
-  selectedArticleIds.value = selected
-    ? [...new Set([...selectedArticleIds.value, id])]
-    : selectedArticleIds.value.filter(selectedId => selectedId !== id)
-}
-
-const onArticleSelectionChange = (id: string, event: Event) => {
-  toggleArticleSelection(id, (event.target as HTMLInputElement).checked)
-}
-
-const toggleAllPublished = (selected: boolean) => {
-  selectedArticleIds.value = selected ? publishedArticles.value.map(article => article.id) : []
-}
-
-const onToggleAllPublished = (event: Event) => {
-  toggleAllPublished((event.target as HTMLInputElement).checked)
-}
-
-const bulkUnpublish = () => {
-  const targets = publishedArticles.value.filter(article => selectedArticleIds.value.includes(article.id))
-  if (!targets.length || isBulkUnpublishing.value) return
+const requestBulkAction = (action: BulkAction) => {
+  const deleting = action === 'delete'
+  const label = deleting ? '删除' : '下架'
+  const targets = (deleting ? selectedArticles.value : selectedPublished.value).map(article => article.id)
+  if (!targets.length || busyAction.value) return
+  const skipped = selectedArticles.value.length - targets.length
 
   confirmDialog.request({
-    title: '批量下架文章',
-    message: '确定下架选中的 ' + targets.length + ' 篇文章吗？下架后前台将无法访问，历史版本仍会保留。',
-    confirmLabel: '确认批量下架',
+    title: `批量${label}文章`,
+    message: deleting
+      ? `确定删除选中的 ${targets.length} 篇文章吗？删除后前后台均不再显示，无法在后台恢复。`
+      : `确定下架选中的 ${targets.length} 篇已发布文章吗？历史版本会保留。${skipped ? `另有 ${skipped} 篇草稿不会变动。` : ''}`,
+    confirmLabel: `确认${label} ${targets.length} 篇`,
     tone: 'danger'
   }, async () => {
-    isBulkUnpublishing.value = true
+    busyAction.value = action
+    bulkResult.value = ''
     errorMessage.value = ''
     try {
-      const results = await Promise.allSettled(targets.map(article =>
-        $fetch(`/api/admin/knowledge/articles/${article.id}/status`, {
-          method: 'PATCH',
-          body: { status: 'draft' }
-        })
-      ))
-      const failedCount = results.filter(result => result.status === 'rejected').length
-      selectedArticleIds.value = []
-      await loadData()
-      if (failedCount) {
-        errorMessage.value = '已下架 ' + (targets.length - failedCount) + ' 篇，' + failedCount + ' 篇下架失败，请重试。'
+      const failed = new Set<string>()
+      const batchSize = 5
+      for (let offset = 0; offset < targets.length; offset += batchSize) {
+        await Promise.all(targets.slice(offset, offset + batchSize).map(async id => {
+          const path = `/api/admin/knowledge/articles/${id}`
+          try {
+            if (deleting) await $fetch(path, { method: 'DELETE' })
+            else await $fetch(`${path}/status`, { method: 'PATCH', body: { status: 'draft' } })
+          } catch {
+            failed.add(id)
+          }
+        }))
       }
-    } catch (error) {
-      errorMessage.value = getErrorMessage(error, '批量下架失败。')
+      const succeeded = new Set(targets.filter(id => !failed.has(id)))
+      if (deleting) {
+        articles.value = articles.value.filter(article => !succeeded.has(article.id))
+      } else {
+        for (const article of articles.value) {
+          if (succeeded.has(article.id)) article.status = 'draft'
+        }
+      }
+      selectedArticleIds.value = failed
+      await loadData()
+      bulkResult.value = `已${label} ${succeeded.size} 篇。${failed.size ? `${failed.size} 篇${label}失败，请核对后重试。` : ''}`
     } finally {
-      isBulkUnpublishing.value = false
+      busyAction.value = null
     }
   })
 }
@@ -376,28 +381,36 @@ onMounted(loadData)
     </section>
 
     <p v-if="errorMessage && !isEditorOpen" class="admin-alert">{{ errorMessage }}</p>
+    <p v-if="bulkResult" role="status">{{ bulkResult }}</p>
 
     <div v-if="!isLoading && articles.length" class="knowledge-bulk-toolbar">
       <label class="knowledge-bulk-select">
         <input
+          v-model="allSelected"
           type="checkbox"
-          :checked="allPublishedSelected"
-          :disabled="isBulkUnpublishing || !publishedArticles.length"
-          aria-label="全选已发布文章"
-          @change="onToggleAllPublished"
+          :indeterminate="selectedArticles.length > 0 && !allSelected"
+          :disabled="!!busyAction"
         />
-        <span>全选已发布文章</span>
+        <span>全选文章</span>
       </label>
       <span class="knowledge-bulk-count">
-        {{ selectedPublishedCount ? `已选 ${selectedPublishedCount} 篇` : '选择文章后批量下架' }}
+        已选 {{ selectedArticles.length }} 篇
       </span>
       <button
         class="admin-secondary-action"
         type="button"
-        :disabled="isBulkUnpublishing || !selectedPublishedCount"
-        @click="bulkUnpublish"
+        :disabled="!!busyAction || !selectedPublished.length"
+        @click="requestBulkAction('unpublish')"
       >
-        {{ isBulkUnpublishing ? '下架中...' : '批量下架' }}
+        {{ busyAction === 'unpublish' ? '下架中…' : '批量下架' }}
+      </button>
+      <button
+        class="admin-confirm-action danger"
+        type="button"
+        :disabled="!!busyAction || !selectedArticles.length"
+        @click="requestBulkAction('delete')"
+      >
+        {{ busyAction === 'delete' ? '删除中…' : '批量删除' }}
       </button>
     </div>
 
@@ -406,16 +419,15 @@ onMounted(loadData)
       <div v-else-if="!articles.length" class="admin-empty">还没有知识文章</div>
       <div v-else class="knowledge-admin-articles">
         <article v-for="article in articles" :key="article.id">
-          <label v-if="article.status === 'published'" class="knowledge-article-select">
+          <label class="knowledge-article-select">
             <input
+              v-model="selectedArticleIds"
+              :value="article.id"
               type="checkbox"
-              :checked="selectedArticleIds.includes(article.id)"
-              :disabled="isBulkUnpublishing"
+              :disabled="!!busyAction"
               :aria-label="`选择文章：${article.title}`"
-              @change="onArticleSelectionChange(article.id, $event)"
             />
           </label>
-          <span v-else class="knowledge-article-select-spacer" aria-hidden="true" />
           <div class="knowledge-article-state" :class="{ published: article.status === 'published' }">
             {{ article.status === 'published' ? '已发布' : '草稿' }}
           </div>

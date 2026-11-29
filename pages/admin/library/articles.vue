@@ -45,6 +45,7 @@ const emptyForm = {
 
 const articles = ref<Article[]>([])
 const categories = ref<Category[]>([])
+const selectedArticleIds = ref<string[]>([])
 const form = reactive({ ...emptyForm })
 const editingId = ref<string | null>(null)
 const isLoading = ref(true)
@@ -55,6 +56,7 @@ const isHistoryOpen = ref(false)
 const isHistoryLoading = ref(false)
 const isHistoryDetailLoading = ref(false)
 const isRestoring = ref(false)
+const isBulkUnpublishing = ref(false)
 const errorMessage = ref('')
 const historyErrorMessage = ref('')
 const historyArticle = ref<Article | null>(null)
@@ -65,7 +67,10 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const contentInput = ref<HTMLTextAreaElement | null>(null)
 const confirmDialog = useAdminConfirm()
 
-const publishedCount = computed(() => articles.value.filter(article => article.status === 'published').length)
+const publishedArticles = computed(() => articles.value.filter(article => article.status === 'published'))
+const publishedCount = computed(() => publishedArticles.value.length)
+const selectedPublishedCount = computed(() => publishedArticles.value.filter(article => selectedArticleIds.value.includes(article.id)).length)
+const allPublishedSelected = computed(() => publishedArticles.value.length > 0 && selectedPublishedCount.value === publishedArticles.value.length)
 
 const historyActionLabel = (changeType: ArticleRevisionSummary['change_type']) => ({
   edit: '编辑前',
@@ -104,6 +109,7 @@ const loadData = async () => {
     ])
     articles.value = articleData
     categories.value = categoryData
+    selectedArticleIds.value = selectedArticleIds.value.filter(id => articleData.some(article => article.id === id && article.status === 'published'))
   } catch {
     errorMessage.value = '知识文章读取失败。'
   } finally {
@@ -247,6 +253,57 @@ const deleteArticle = async (article: Article) => {
   })
 }
 
+const toggleArticleSelection = (id: string, selected: boolean) => {
+  selectedArticleIds.value = selected
+    ? [...new Set([...selectedArticleIds.value, id])]
+    : selectedArticleIds.value.filter(selectedId => selectedId !== id)
+}
+
+const onArticleSelectionChange = (id: string, event: Event) => {
+  toggleArticleSelection(id, (event.target as HTMLInputElement).checked)
+}
+
+const toggleAllPublished = (selected: boolean) => {
+  selectedArticleIds.value = selected ? publishedArticles.value.map(article => article.id) : []
+}
+
+const onToggleAllPublished = (event: Event) => {
+  toggleAllPublished((event.target as HTMLInputElement).checked)
+}
+
+const bulkUnpublish = () => {
+  const targets = publishedArticles.value.filter(article => selectedArticleIds.value.includes(article.id))
+  if (!targets.length || isBulkUnpublishing.value) return
+
+  confirmDialog.request({
+    title: '批量下架文章',
+    message: '确定下架选中的 ' + targets.length + ' 篇文章吗？下架后前台将无法访问，历史版本仍会保留。',
+    confirmLabel: '确认批量下架',
+    tone: 'danger'
+  }, async () => {
+    isBulkUnpublishing.value = true
+    errorMessage.value = ''
+    try {
+      const results = await Promise.allSettled(targets.map(article =>
+        $fetch(`/api/admin/knowledge/articles/${article.id}/status`, {
+          method: 'PATCH',
+          body: { status: 'draft' }
+        })
+      ))
+      const failedCount = results.filter(result => result.status === 'rejected').length
+      selectedArticleIds.value = []
+      await loadData()
+      if (failedCount) {
+        errorMessage.value = '已下架 ' + (targets.length - failedCount) + ' 篇，' + failedCount + ' 篇下架失败，请重试。'
+      }
+    } catch (error) {
+      errorMessage.value = getErrorMessage(error, '批量下架失败。')
+    } finally {
+      isBulkUnpublishing.value = false
+    }
+  })
+}
+
 const changeStatus = async (article: Article) => {
   const nextStatus = article.status === 'published' ? 'draft' : 'published'
   const action = nextStatus === 'published' ? '发布' : '下架'
@@ -320,11 +377,45 @@ onMounted(loadData)
 
     <p v-if="errorMessage && !isEditorOpen" class="admin-alert">{{ errorMessage }}</p>
 
+    <div v-if="!isLoading && articles.length" class="knowledge-bulk-toolbar">
+      <label class="knowledge-bulk-select">
+        <input
+          type="checkbox"
+          :checked="allPublishedSelected"
+          :disabled="isBulkUnpublishing || !publishedArticles.length"
+          aria-label="全选已发布文章"
+          @change="onToggleAllPublished"
+        />
+        <span>全选已发布文章</span>
+      </label>
+      <span class="knowledge-bulk-count">
+        {{ selectedPublishedCount ? `已选 ${selectedPublishedCount} 篇` : '选择文章后批量下架' }}
+      </span>
+      <button
+        class="admin-secondary-action"
+        type="button"
+        :disabled="isBulkUnpublishing || !selectedPublishedCount"
+        @click="bulkUnpublish"
+      >
+        {{ isBulkUnpublishing ? '下架中...' : '批量下架' }}
+      </button>
+    </div>
+
     <section class="admin-panel">
       <LoadingSkeleton v-if="isLoading" :count="5" label="正在加载知识文章" />
       <div v-else-if="!articles.length" class="admin-empty">还没有知识文章</div>
       <div v-else class="knowledge-admin-articles">
         <article v-for="article in articles" :key="article.id">
+          <label v-if="article.status === 'published'" class="knowledge-article-select">
+            <input
+              type="checkbox"
+              :checked="selectedArticleIds.includes(article.id)"
+              :disabled="isBulkUnpublishing"
+              :aria-label="`选择文章：${article.title}`"
+              @change="onArticleSelectionChange(article.id, $event)"
+            />
+          </label>
+          <span v-else class="knowledge-article-select-spacer" aria-hidden="true" />
           <div class="knowledge-article-state" :class="{ published: article.status === 'published' }">
             {{ article.status === 'published' ? '已发布' : '草稿' }}
           </div>

@@ -33,11 +33,8 @@ useHead({
         <p class="intro">收拢日常所需，沉淀值得保留的内容，让这里慢慢成为真正属于自己的数字空间。</p>
 
         <div class="actions">
-          <NuxtLink class="button primary" to="/checkin">今日签到</NuxtLink>
-          <NuxtLink class="button secondary" to="/admin">进入后台</NuxtLink>
-          <NuxtLink class="button secondary" to="/games">小游戏</NuxtLink>
-          <NuxtLink class="button secondary" to="/library">个人知识库</NuxtLink>
-          <NuxtLink class="button secondary" to="/profile">个人中心</NuxtLink>
+          <NuxtLink class="button primary" to="/library">阅读文章</NuxtLink>
+          <button class="button secondary" type="button" disabled>项目</button>
         </div>
       </div>
 

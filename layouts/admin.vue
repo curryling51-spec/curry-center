@@ -10,7 +10,8 @@ import {
   Settings,
   ShieldCheck,
   Tags,
-  Users
+  Users,
+  UserRound
 } from '@lucide/vue'
 import type { Component } from 'vue'
 
@@ -40,7 +41,8 @@ const allMenuGroups: AdminMenuGroup[] = [
     items: [
       { label: '菜谱管理', icon: CookingPot, to: '/admin/recipes' },
       { label: '点菜记录', icon: ClipboardList, to: '/admin/food-orders' },
-      { label: '计划管理', icon: ListTodo, to: '/admin/plans' }
+      { label: '计划管理', icon: ListTodo, to: '/admin/plans' },
+      { label: '个人中心', icon: UserRound, to: '/profile' }
     ]
   },
   {

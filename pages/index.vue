@@ -46,7 +46,7 @@ const moveOrb = (event: PointerEvent) => {
         </div>
       </div>
       <nav class="home-links" aria-label="首页导航" @pointerenter="cursorVisible = false">
-        <button class="home-link home-link--project" type="button" disabled>个人项目</button>
+        <NuxtLink class="home-link home-link--project" to="/projects">个人项目</NuxtLink>
         <NuxtLink class="home-link home-link--articles" to="/library">阅读文章</NuxtLink>
       </nav>
     </section>

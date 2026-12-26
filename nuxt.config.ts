@@ -9,6 +9,8 @@ export default defineNuxtConfig({
   devServer: {
     port: 9830
   },
+  // 发布工具的缓存不属于项目源码，不需要开发服务监听。
+  ignore: ['.npm-cache', '**/.npm-cache/**'],
   css: ['@vuepic/vue-datepicker/dist/main.css', '~/assets/css/main.css'],
   build: {
     transpile: ['@vuepic/vue-datepicker']

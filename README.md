@@ -1,145 +1,56 @@
-# curry-center 开发文档
+# Curry 中心
 
-## 环境要求
+Curry 中心是基于 Nuxt 和 Vue 的个人网站，使用 Vercel 运行网站及服务端接口，Supabase 提供数据库和图片存储。
 
-- Windows PowerShell
-- Node.js 24
-- npm
-- 可访问 Supabase 和 Vercel
+## 网站功能
 
-检查环境：
+- 首页：展示个人空间，提供个人项目和阅读文章入口。
+- 个人项目：展示 AI 聊天助手和知识库问答页面，目前仅为交互骨架，尚未接入 AI 服务。
+- 知识库：浏览已发布的文章和分类。
+- 后台：管理知识文章、分类、账号、访问验证、菜谱、点菜记录和计划。
+- 个人中心：通过访问验证后使用在线点菜，入口位于后台。
 
-```powershell
-node --version
-npm --version
-```
+网站与未来的 AI 服务是独立项目。目前网站尚未接入 AI Gateway，具体对接方式以后续接口文档为准。
 
-## 第一次运行
+## 本地开发
 
-所有命令都在项目目录执行：
+需要 Node.js 24、npm，以及可访问的 Supabase。以下命令适用于 macOS，先进入项目目录：
 
-```powershell
-cd D:\codex-work\curry-center
+```sh
+cd /Users/lingjunbin/Documents/Codex/curry-center
 npm install
 ```
 
-从示例创建本地环境变量文件：
-
-```powershell
-Copy-Item .env.example .env
-```
-
-本地 `.env` 必须包含：
+本地运行需要在项目根目录准备 `.env`，填写以下配置：
 
 ```text
-NUXT_PUBLIC_SUPABASE_URL=https://cyidpopllnybrjpvphyk.supabase.co
-NUXT_SUPABASE_SECRET_KEY=从 Vercel Production 拉取
-NUXT_SESSION_SECRET=从 Vercel Production 拉取或生成新的长字符串
+NUXT_PUBLIC_SUPABASE_URL=你的 Supabase 项目地址
+NUXT_SUPABASE_SECRET_KEY=你的 Supabase 服务端密钥
+NUXT_SESSION_SECRET=会话签名密钥
 ```
 
-已连接 Vercel 项目时，直接拉取 Production 环境变量：
+仓库目前没有 `.env.example`，可以手动创建 `.env` 并填写，也可以在已连接 Vercel 项目的情况下按 [发布文档](./PROJECT_NOTES.md) 拉取环境变量。拉取前注意避免覆盖已有的本地配置。不要提交或分享真实密钥。
 
-```powershell
-npx --yes --cache .npm-cache vercel@58.9.1 env pull .env --environment=production --scope curry4
-```
+启动开发服务：
 
-也可以生成新的本地 `NUXT_SESSION_SECRET`：
-
-```powershell
-node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-```
-
-`.env` 只在本机使用，不会提交到代码仓库。
-
-## 启动开发环境
-
-```powershell
+```sh
 npm run dev
 ```
 
-启动成功后访问：
+访问 `http://localhost:9830`；后台入口为 `http://localhost:9830/admin`。本地能否读取线上数据取决于 `.env` 是否配置为对应的 Supabase 项目；仅启动页面不代表数据库已连接。
 
-```text
-http://localhost:9830
-http://localhost:9830/admin
-```
+## 访问验证
 
-开发服务由使用者自己启动和关闭。终端按 `Ctrl+C` 可以停止服务，不要重复启动多个开发服务。
+个人中心 `/profile` 和在线点菜 `/profile/ordering-food` 使用 `orderingfood` 访问规则。规则由后台 `/admin/access` 管理，验证图案以哈希保存；旧路径 `/ordering-food` 会跳转到新路径。
 
-## 常用命令
+为新页面配置访问规则时，页面中声明规则 Key，对应的服务端接口也必须使用同一个 Key 校验。不能只保护页面而不保护接口。
 
-| 命令 | 用途 |
-| --- | --- |
-| `npm install` | 安装项目依赖 |
-| `npm run dev` | 启动本地开发服务 |
-| `npm run typecheck` | 检查 TypeScript 和 Vue 类型 |
-| `npm run lint` | 检查代码规范 |
-| `npm run test` | 执行一次自动化测试 |
-| `npm run test:watch` | 持续监听并运行测试 |
-| `npm run build` | 执行本地生产构建 |
-| `npm run preview` | 预览本地生产构建结果 |
-| `npm run deploy:prod` | 发布到 Vercel Production |
+## 数据与删除
 
-如果 `npm run dev` 正在运行并占用 `.nuxt/nuxt.lock`，不要同时执行 `npm run build`，也不要为了构建停止开发服务。正式上线会在 Vercel 隔离环境重新构建。
+业务数据和图片存储由 Supabase 管理。业务数据删除采用 `deleted_at` 软删除，后台不提供已删除数据的恢复入口；需要恢复时只能在 Supabase 中手动处理。
 
-## 上线发布
+文章的“历史版本恢复”是将**未删除文章**的内容回退到历史版本，不是恢复已软删除的文章。这两种操作不同。
 
-完整步骤见 [PROJECT_NOTES.md](./PROJECT_NOTES.md)。正式发布统一使用：
+## 检查与部署
 
-```powershell
-npm run deploy:prod
-```
-
-不要直接绕过这个命令调用 Vercel，以保持发布方式一致。
-
-## 前台访问验证
-
-访问规则在后台 `/admin/access` 配置。每条规则有独立 Key 和图案，图案只以 `scrypt` 哈希保存。连续失败 5 次后，当前 Key 与来源 IP 锁定 24 小时；验证成功后的签名 Cookie 保留 7 天。
-
-个人中心位于 `/profile`，目前提供 `/profile/ordering-food` 在线点菜。两个页面沿用原点菜规则 `orderingfood` 的图案和验证状态，旧地址 `/ordering-food` 会跳转到新地址。后续个人功能可继续放在 `/profile/` 下，并按需声明访问规则。
-
-需要验证的页面声明规则 Key：
-
-```ts
-definePageMeta({
-  middleware: 'front-access',
-  frontAccessKey: 'checkin'
-})
-```
-
-对应的服务端 API 必须使用相同 Key：
-
-```ts
-await requireFrontAccess(event, 'checkin')
-```
-
-## 数据库
-
-数据库和图片存储均由 Supabase 提供，换电脑或重新部署不需要搬迁业务数据。
-
-业务数据删除使用 `deleted_at` 软删除。恢复数据只能在 Supabase 中手动将 `deleted_at` 改回 `NULL`。
-
-主要数据表：
-
-```text
-public.recipes
-public.admin_users
-public.plans
-public.plan_checkins
-public.knowledge_categories
-public.knowledge_articles
-public.knowledge_article_revisions
-public.front_access_rules
-public.front_access_attempts
-public.food_orders
-public.food_order_items
-```
-
-关键数据库函数：
-
-```text
-public.create_food_order
-public.get_plan_checkin_stats
-```
-
-管理员密码只以哈希形式保存在 `public.admin_users`，角色为 `super` 或 `admin`。文章在编辑、发布、下架或恢复前会将当前内容保存到 `public.knowledge_article_revisions`，历史记录只能在后台查看和恢复。知识库图片保存在 Supabase Storage 的 `knowledge-images` 桶。
+日常修改不自动执行构建或部署。仅在用户明确要求部署时，按项目 [AGENTS.md](./AGENTS.md) 和 [发布文档](./PROJECT_NOTES.md) 执行发布前检查与部署。

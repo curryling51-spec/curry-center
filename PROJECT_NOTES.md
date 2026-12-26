@@ -1,38 +1,28 @@
-# 发布上线步骤
+# 发布与运行说明
 
-## 一、进入项目目录
+本文件记录 `curry-center` 的本地运行和 Vercel 发布方式。项目规则以 [AGENTS.md](./AGENTS.md) 为准。
 
-```powershell
-cd D:\codex-work\curry-center
+## 首次准备
+
+在 macOS 终端进入项目目录并安装依赖：
+
+```sh
+cd /Users/lingjunbin/Documents/Codex/curry-center
+npm install
 ```
 
-## 二、首次配置电脑
+如需使用 Vercel CLI，首次在当前电脑登录并关联已有项目：
 
-一台新电脑只需要执行一次：
-
-```powershell
-npm install
+```sh
 npx --yes --cache .npm-cache vercel@58.9.1 login
 npx --yes --cache .npm-cache vercel@58.9.1 link --scope curry4
 ```
 
-执行 `link` 时选择已有项目 `curry-center`，不要创建同名新项目。成功后项目根目录会生成：
+关联时选择已有的 `curry-center` 项目。不要把 `.vercel` 或包含密钥的本地配置提交到仓库。
 
-```text
-.vercel/project.json
-```
+## 环境变量
 
-其中应显示：
-
-```json
-{
-  "projectName": "curry-center"
-}
-```
-
-## 三、配置 Production 环境变量
-
-Vercel Production 必须存在以下三个变量：
+网站需要以下配置：
 
 ```text
 NUXT_PUBLIC_SUPABASE_URL
@@ -40,124 +30,45 @@ NUXT_SUPABASE_SECRET_KEY
 NUXT_SESSION_SECRET
 ```
 
-当前项目已经配置过。只有首次创建 Vercel 项目或变量发生变化时，才执行：
+Vercel Production 的变量只在首次配置、配置发生变化或线上鉴权异常时检查，不需要每次发布重复检查或添加。密钥不要写进文档、代码或聊天。
 
-```powershell
-npx --yes --cache .npm-cache vercel@58.9.1 env add NUXT_PUBLIC_SUPABASE_URL production --scope curry4
-npx --yes --cache .npm-cache vercel@58.9.1 env add NUXT_SUPABASE_SECRET_KEY production --scope curry4
-npx --yes --cache .npm-cache vercel@58.9.1 env add NUXT_SESSION_SECRET production --scope curry4
-```
+本地可以手动配置 `.env`。如果已连接 Vercel，也可以从 Production 拉取：
 
-每条命令会提示输入对应的值。Supabase secret key 和会话密钥不能写入 README 或源码。
-
-检查 Production 变量名称：
-
-```powershell
-npx --yes --cache .npm-cache vercel@58.9.1 env ls production --scope curry4
-```
-
-不要在每次发布前重复添加环境变量。
-
-## 四、本地启动
-
-第一次启动：
-
-```powershell
-npm install
-npx --yes --cache .npm-cache vercel@58.9.1 login
-npx --yes --cache .npm-cache vercel@58.9.1 link --scope curry4
+```sh
 npx --yes --cache .npm-cache vercel@58.9.1 env pull .env --environment=production --scope curry4
+```
+
+此操作可能覆盖本地 `.env`，执行前先确认并妥善保留已有配置。Production 配置连接的可能是真实业务数据，应谨慎进行写入和删除操作。
+
+## 本地运行
+
+```sh
 npm run dev
 ```
 
-本地开发地址：
+网站地址是 `http://localhost:9830`，后台地址是 `http://localhost:9830/admin`。本地服务由使用者自行启动或关闭，不要为发布而停止正在使用的开发服务。
 
-```text
-http://localhost:9830
-http://localhost:9830/admin
-```
+## 推送与部署
 
-线上站点不需要手动启动服务。Vercel 会运行 Nuxt 服务端代码，Supabase 独立保存数据库和图片。
+代码推送到 GitHub 和发布到 Vercel 是不同操作。若 Vercel 项目已关联仓库且自动部署已启用，推送可能触发构建；具体关联、分支和部署结果应在 Vercel 控制台确认，不应假定推送必然上线。
 
-## 五、发布前检查
+手动发布 Production 的固定命令：
 
-依次执行：
-
-```powershell
-npm run typecheck
-npm run lint
-npm run test
-```
-
-如果本地开发服务没有运行，再执行：
-
-```powershell
-npm run build
-```
-
-如果 `npm run dev` 正在运行或存在 `.nuxt/nuxt.lock`，跳过本地构建，不要停止开发服务；Vercel 会执行完整生产构建。
-
-## 六、正式发布
-
-只执行这一条：
-
-```powershell
+```sh
 npm run deploy:prod
 ```
 
-这条命令会自动完成：
+该命令使用固定版本的 Vercel CLI。仅在用户当前请求中明确要求部署时执行发布前检查和发布；推送代码也应遵循用户的具体要求。若自动部署已在进行，先确认状态，避免重复发布。
 
-1. 上传项目到 Vercel。
-2. 在 Vercel 隔离环境运行 `npm run build`。
-3. 将成功构建的版本切换到 Production。
-4. 将正式域名指向最新部署。
+部署前按任务风险执行必要检查；普通修改不运行 `npm run build`、ESLint 或其他全量检查。如果本地 Nuxt 开发服务正在运行或 `nuxt.lock` 被占用，不重试本地构建，也不停止用户服务，直接使用 Vercel 的隔离生产构建。
 
-不要同时重复执行发布命令。等待终端出现：
+## 发布后验证
 
-```text
-readyState: READY
-Aliased https://curry-center.vercel.app
-```
+部署完成后，根据改动检查：
 
-## 七、上线后验证
+- 首页：`https://curry-center.vercel.app/`
+- 知识库：`https://curry-center.vercel.app/library`
+- 管理后台：`https://curry-center.vercel.app/admin`
+- 网站健康接口：`https://curry-center.vercel.app/api/health`
 
-依次打开：
-
-```text
-https://curry-center.vercel.app
-https://curry-center.vercel.app/checkin
-https://curry-center.vercel.app/admin
-```
-
-检查健康接口：
-
-```powershell
-Invoke-RestMethod https://curry-center.vercel.app/api/health
-```
-
-正常结果：
-
-```text
-status: online
-```
-
-## 八、换电脑恢复项目
-
-1. 从 GitHub 克隆 `curryling51-spec/curry-center`。
-2. 在项目目录执行：
-
-```powershell
-npm install
-npx --yes --cache .npm-cache vercel@58.9.1 login
-npx --yes --cache .npm-cache vercel@58.9.1 link --scope curry4
-npx --yes --cache .npm-cache vercel@58.9.1 env pull .env --environment=production --scope curry4
-npm run dev
-```
-
-Supabase 数据已经在云端，恢复源码后不需要导入数据库。以后修改完成，继续执行“发布前检查”和 `npm run deploy:prod`。
-
-## 九、常见问题
-
-- 出现 `nuxt.lock`：说明开发服务正在使用 Nuxt 缓存，跳过本地构建即可。
-- 找不到 Vercel 项目：重新执行 `vercel login` 和 `vercel link --scope curry4`。
-- 发布长时间没有结果：不要重复发布，先等待当前命令完成，再到 Vercel Deployments 查看状态。
+健康接口的 `status: online` 只表示网站接口在响应，不代表 Supabase 或其他外部服务连接正常。涉及数据库的改动需另外验证相应功能；不要为验证而修改真实业务数据。
